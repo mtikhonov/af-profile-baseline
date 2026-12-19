@@ -1,0 +1,83 @@
+# PF02518 (HATPase_c) data and scoring provenance
+
+**The natural alignment is identifiable. Exact scoring equivalence remains unverified.** Sgarbossa, Lupo & Bitbol used a Pfam full alignment distributed through bmDCA. It has 80,714 rows and 111 aligned positions. They scored 200 randomly selected rows per arm with the whole natural alignment as context. The published generation code does not specify how they ran AlphaFold or reduced its outputs.
+
+This review uses the [eLife version of record](https://elifesciences.org/articles/79854) ([publisher XML](https://github.com/elifesciences/elife-article-xml/blob/master/articles/elife-79854-v2.xml)), its [figures and appendix tables](https://elifesciences.org/articles/79854/figures), and the [archived generator release](https://doi.org/10.5281/zenodo.7684052). All scores below are published values. No alignment was downloaded in full and no scores or weights were recomputed.
+
+## 1. Natural alignment and preprocessing
+
+**High confidence in the source and dimensions. Moderate confidence in the upstream filtering history.**
+
+- In Methods, *Datasets*, Sgarbossa et al. identify the deep alignments as those of Lupo et al. with PF13354 excluded. Appendix 1, Table 5 gives PF02518 length 111, raw depth 80,714 and effective depth 59,189. The data statement distinguishes the alignment archive from the [bmDCA software](https://github.com/ranganathanlab/bmDCA) used for fitting.
+- [Lupo et al. (2022), Methods, Datasets](https://pmc.ncbi.nlm.nih.gov/articles/PMC9588007/) trace the older full alignments to the December 2017 Figliuzzi archive. Their Pfam 34.0 list omits PF02518. The text says six families but names five, so the list alone is ambiguous. Independent evidence resolves the source. The [bmDCA PF02518 file](https://github.com/matteofigliuzzi/bmDCA/blob/e1d93fadb55fa24e2597ef8b24dd0b028adf5fb3/msa/PF02518/msa.txt#L1) at the revision cited by eLife starts with `80714 111 21`. I checked only a 91-byte range. The [README, lines 35–39 and 51](https://github.com/matteofigliuzzi/bmDCA/blob/e1d93fa/README.md#L35-L51) defines row count, length and alphabet size, including gap state 0.
+- The authors also distribute an [aligned natural FASTA](https://github.com/Bitbol-Lab/Phylogeny-MSA-Transformer/blob/b3d911148335bf19f8647d9726c28106f32cb2a5/data/Pfam_full/msa/PF02518.fasta) in Lupo's repository. Git metadata identifies blob `08da0cc4aa25c693f4cdf43846da8a90e4917366`. The separate PF02518 truncation to 500 of 658 rows in Lupo concerns the Pfam 35.0 **seed** experiment. Their ≥10% row-gap exclusion concerns the newly built Pfam 34.0 group. Neither rule is established for this archived full alignment.
+- [Figliuzzi et al. (2018), Materials and Methods, Protein Families, Table 1](https://academic.oup.com/mbe/article/35/4/1018/4815777) report removing rows with **more than 50 alignment gaps**. This is a count. At 111 sites that leaves at least 61 non-gap positions. Their under-200-site criterion selects families. It is not an individual sequence length cut.
+- The [v1.0 FASTA reader, lines 34–38, 67–77 and 92–103](https://github.com/Bitbol-Lab/Iterative_masking/blob/v1.0/Iterative_masking/core.py#L34-L103) strips lowercase letters, dots and asterisks, then permits a row limit during tokenization. This describes generator input handling. It gives no numerical column gap threshold or evidence of a PF02518 pool cap.
+- Sgarbossa's *Datasets*, Eq. 8, sums inverse neighborhood counts over all rows. Neighbors include self and have normalized Hamming distance strictly below 0.2. For 111 aligned positions this allows at most 22 mismatches. This statistic measures redundancy without deleting similar rows.
+
+**Open questions**
+
+- Which original Pfam release and accession revision produced the archived alignment? The archive date identifies a snapshot, not a Pfam release number.
+- Were any additional column gap-fraction, coverage, length, identity, duplicate or ambiguous-residue filters applied upstream? How were match columns selected?
+- Which physical copy and row order entered the 2023 run? Are the numeric and FASTA matrices identical after decoding? No row-wise comparison or run manifest was available here.
+
+## 2. Generation versus structural scoring
+
+**High confidence.** See eLife Figure 1 caption, Methods on iterative masking and parameter choice, *Sampling sequences from Potts models*, *Scoring individual sequences*, and Appendix 1, Tables 2 and 5.
+
+For each deep family each generator yielded as many rows as the natural alignment. MSA Transformer used uniform random batches without replacement until all input rows had been used. The main run used masking probability 0.1 and 200 iterations. The two Potts arms each started with one independent initialization per output row.
+
+| PF02518 arm | Rows in alignment | Random structural sample | In Table 2 |
+| --- | ---: | ---: | --- |
+| Natural | 80,714 | 200 | Yes |
+| MSA Transformer | 80,714 | 200 | Yes |
+| bmDCA, λ = 0.01, T = 1 | 80,714 | 200 | No |
+| bmDCA, λ = 0.001, T = 0.33 | 80,714 | 200 | Yes |
+
+The three generated sets total 242,142 rows, counting any repeats. The 200 scoring queries per arm are distinct from the 200 masking iterations. Natural queries were sampled from the natural alignment. A separate natural holdout is not documented.
+
+**Open questions.** Which row IDs and sampling seeds were used? Was sampling with replacement? Did both structural metrics use precisely the same rows? Were failed predictions replaced or excluded?
+
+## 3. AlphaFold context
+
+**High confidence in the supplied context. File construction and internal depth remain unknown.** In *Scoring individual sequences*, final paragraph, the authors specify the entire natural family alignment for both structural scores across all arms. Thus the common source context was the 80,714-row alignment, even for synthetic queries. The additional synthetic-context experiment concerned PF00072 only. The 200-row sample sets the query count, not the context depth.
+
+**Open questions.** What input format and conversion were used? Was there a separate file per query? How was the query inserted, aligned or ungapped? Were columns with query gaps removed? Were natural self-hits or duplicates retained? Were additional searches run? What clustering, row limits or random subsampling occurred inside AlphaFold, and did the actual feature rows vary by query?
+
+## 4. AlphaFold implementation and settings
+
+**High confidence in the attribution only.** *Scoring individual sequences* cites [Jumper et al. (2021)](https://doi.org/10.1038/s41586-021-03819-2). The paper's *Data availability* links [Iterative_masking v1.0](https://github.com/Bitbol-Lab/Iterative_masking/tree/v1.0) for generation. Its [core.py, lines 44–50](https://github.com/Bitbol-Lab/Iterative_masking/blob/v1.0/Iterative_masking/core.py#L44-L50) loads MSA Transformer. Neither that module nor the [later core.py](https://github.com/Bitbol-Lab/Iterative_masking/blob/5176a7a179df0867c788233a23fed308a549a191/Iterative_masking/core.py) provides an AlphaFold scoring routine. The v1.0 tag identifies the generator.
+
+**Open questions.** Which AlphaFold implementation, wrapper, commit, weights and preset were used? How many models, predictions per model, ensembles and recycles? Were templates enabled, and if so with what cutoff? Was relaxation enabled and which coordinates were scored? Which random seeds, model ranking and selection rules were used?
+
+## 5. pLDDT aggregation
+
+**High confidence in the across-sequence summary. Per-sequence reduction is unresolved.** Figure 1 and *Scoring individual sequences* describe one confidence score per sampled sequence. Appendix 1, Table 2 explicitly reports the median across sequences with standard deviation in parentheses. Its bmDCA column is the low-temperature arm.
+
+| PF02518 | pLDDT median (SD), points | RMSD median (SD), Å |
+| --- | ---: | ---: |
+| Natural | 88.0 (6.0) | 4.1 (0.9) |
+| MSA Transformer | 91.0 (6.3) | 3.9 (0.5) |
+| Low-temperature bmDCA | 73.6 (2.3) | 4.7 (1.1) |
+
+**Open questions.** Was the sequence score an arithmetic mean over all query residues? Which residues, masks and output field were used? Was a single ranked prediction used or were several combined, and in what order? Did the outlier removal described for Figure 1 legibility affect Table 2? Which SD convention was used?
+
+## 6. RMSD reference and calculation
+
+**High confidence in the PDB entry. Moderate confidence in the selection rationale.** Appendix 1, Table 5 gives [3G7E](https://www.rcsb.org/structure/3G7E), resolution 2.20 Å. *Scoring individual sequences* and the eLife author response on structural similarity describe comparing each predicted structure to a common experimental family reference. Table 2 reports the results above.
+
+[Lupo et al., Datasets](https://pmc.ncbi.nlm.nih.gov/articles/PMC9588007/) describe X-ray structures corresponding to sequences in the full alignments, with R-free values spanning 0.13–0.29. Their [contact notebook, lines 53 and 114–118](https://github.com/Bitbol-Lab/Phylogeny-MSA-Transformer/blob/b3d911148335bf19f8647d9726c28106f32cb2a5/Contact_prediction_phylogeny.ipynb#L53-L118) explicitly associates PF02518 with 3G7E chain A. [Lines 178–203](https://github.com/Bitbol-Lab/Phylogeny-MSA-Transformer/blob/b3d911148335bf19f8647d9726c28106f32cb2a5/Contact_prediction_phylogeny.ipynb#L178-L203) compute contact distances. This is evidence for the earlier reference mapping only.
+
+**Open questions.** How was 3G7E chosen among candidates? Did the 2023 RMSD run use chain A and which domain boundaries? How were homologous sites, gaps, missing coordinates and alternate conformers handled? Which atoms, weights, fitting and evaluation subsets, superposition algorithm, outlier rules and software were used?
+
+## Yeo & Bepler cross-check
+
+**High confidence that the training pools differ and that the reported Neff values describe the full families. The calculation history is unresolved.**
+
+[Yeo & Bepler, p. 3, Natural proteins](https://www.openprotein.ai/papers/vcontext-preprint.pdf#page=3) identify the same 14 families. Their models share a training or conditioning pool capped at 12,000 rows per family with θ = 0.2 reweighting. [Table 4, p. 9](https://www.openprotein.ai/papers/vcontext-preprint.pdf#page=9) specifies two disjoint held-out natural samples of 500 each for reference and null. PF02518 has profile Seq-FID 2.374 and null 0.049. These are separate from the eLife structural scores.
+
+Comparing by accession, **all 14 of 14** length and Neff pairs in Table 4 match eLife Appendix 1, Table 5, including PF02518 (111, 59,189). Eleven Neff values exceed 12,000. Under eLife Eq. 8 each row contributes at most one because it counts itself. A 12,000-row pool therefore cannot yield 59,189 by that definition. The identifiable source statistic is the effective depth of the 80,714-row alignment. The preprint does not establish a fresh calculation by Yeo & Bepler. The exact effective depth of their capped pool is unknown.
+
+**Open questions.** Did they copy the full-family statistics or recompute them? Was the parent matrix exactly the same archive revision? What was the actual PF02518 training count, and which rows and seeds defined the split? Were weights computed before or after holdout and capping, and how were they used for sampling or fitting? What identity and gap conventions were used? [Appendix B, p. 8](https://www.openprotein.ai/papers/vcontext-preprint.pdf#page=8) says internal reweighting was disabled for the bmDCA refit, which does not resolve how the shared pool was drawn.
+
+The published medians provide comparison targets. A claim of exact protocol reproduction would require the missing AlphaFold input preparation, run configuration and structural scoring details.
