@@ -46,10 +46,24 @@ A second paper scores generators on the same 14 families with a sequence-distrib
 
 ### Pilot family: PF02518 (HATPase_c)
 
-Chosen because: model length ~111 residues, so it tests the long-chain regime; it has the largest
-published pLDDT gap in the panel (MSA Transformer 91.0 against low-temperature bmDCA 73.6, a
-17.4-point lead), so the metric demonstrably has range there; and bmDCA's unusually low score
-leaves room for a baseline to land somewhere informative.
+Chosen because: model length 111 residues, so it tests the long-chain regime; it has the largest
+published pLDDT gap in the panel, so the metric demonstrably has range there; and bmDCA's
+unusually low score leaves room for a baseline to land somewhere informative.
+
+Published values, eLife Appendix 1 Table 2, medians over 200 randomly sampled sequences per arm,
+standard deviation in parentheses:
+
+| arm | pLDDT | RMSD to 3G7E |
+| --- | --- | --- |
+| Natural | 88.0 (6.0) | 4.1 Å (0.9) |
+| MSA Transformer | 91.0 (6.3) | 3.9 Å (0.5) |
+| bmDCA, λ=0.001, T=0.33 | 73.6 (2.3) | 4.7 Å (1.1) |
+
+Two things follow. **The reference point is natural at 88.0**, not the winning generator at 91.0 —
+a generator scoring above real sequences is itself a finding, not a target to beat. And **the RMSD
+column is inert**: natural sequences give 4.1 Å against their own family's reference structure and
+every arm sits between 3.9 and 4.7, so geometry does not discriminate here. This is a pLDDT-only
+investigation. Do not spend effort reproducing the RMSD pipeline.
 
 **Run this one family only.** Do not expand to the other thirteen without being asked.
 
@@ -109,8 +123,12 @@ subsampled pool. **Do not assume. Determine which, and say which you used.**
 scheme. Treat gap handling explicitly: say whether gaps are a 21st state, and whether generated
 sequences carry gaps that are then stripped.
 
-**4.4 Sample.** Draw sequences independently per position. **Decision required: how many. Match
-whatever Sgarbossa generated per family if determinable; otherwise ask.**
+**4.4 Sample.** Draw sequences independently per position.
+
+Sgarbossa scored 200 randomly sampled sequences per arm. **For this pilot, generate 40.** The
+standard error of a median is roughly 1.25σ/√n, so at the published spreads (σ ≈ 6 for natural-like
+arms) n=40 gives about ±1.2 pLDDT points — ample against effects of 14 points and up. Scaling to
+200 is a later decision, not a Stage 1 one.
 
 **4.5 Assertions, printed, before any GPU time:**
 
@@ -121,20 +139,101 @@ whatever Sgarbossa generated per family if determinable; otherwise ask.**
   reference set of stated fixed size
 - near-copy rate: fraction at ≥90% identity to any pool sequence. Expect ~0. If it is not ~0, stop.
 
-**4.6 Optional but strongly recommended validation.** Compute Seq-FID for your profile samples the
+**4.6 Build the A3M files — and treat this as the highest-risk step in Stage 1.**
+
+ColabFold supplies a custom MSA through the input file itself. From `colabfold_batch --help`:
+under `--msa-mode`, *"Using an A3M file as input overwrites this option"*, and the positional
+`input` accepts *"a directory with FASTA/A3M files"*. So the context alignment is delivered as
+**one A3M file per query**, the query first, the context after it. No `--msa-mode` flag is involved
+and no MSA server is contacted.
+
+A3M is anchored on the query, and this is where it goes wrong silently:
+
+- The **first sequence is the query, with no gap characters at all.**
+- A column where the query has a residue is a **match column**: other sequences carry an uppercase
+  residue, or `-` for a deletion.
+- A column where the query has a **gap** is an **insertion column**: other sequences' residues
+  there become **lowercase**, and the column does not count as an alignment position. Sequences
+  with a gap there contribute nothing.
+
+Our queries are profile samples drawn on the alignment's columns, so some will have gaps where
+naturals have residues. Every such column must be converted to lowercase insertions across the
+whole context, and dropped from the query. Hand-waving this produces a context that is misaligned
+with the query while looking perfectly well-formed.
+
+This is the same failure mode as the Pfam Stockholm case-and-dot problem in the predecessor
+project, where collapsing case destroyed sequence register and every downstream identity
+measurement was meaningless without anything looking broken.
+
+**Assertions on every A3M written, checked by reading the file back:**
+
+- the first line after the query header contains no `-`
+- in every subsequent sequence, the count of uppercase-plus-dash characters equals the query length
+  exactly
+- **round-trip test**: take a natural sequence as the query, build its A3M against the same
+  context, and confirm that stripping lowercase and dashes from any context row reproduces that
+  row's ungapped sequence. If this does not hold, stop.
+
+**Settled, from the provenance review:** Sgarbossa drew their natural queries from the alignment
+itself with no holdout, so each natural query sat inside its own context MSA. Match that. Do not
+remove a natural query from its context, and do not construct a held-out pool for the control arm.
+Comparability beats tidiness here.
+
+**4.7 Optional but strongly recommended validation.** Compute Seq-FID for your profile samples the
 way Yeo & Bepler describe — Fréchet distance between Gaussians fitted to ESM2-650M mean-pooled
 embeddings, reduced to 16 principal components, against a held-out natural reference of N=500,
 after length-filtering. Their published value for PF02518 profile is **2.374**, with a null of
-0.049. Landing near 2.374 is strong evidence your profile construction matches theirs. This needs
-no GPU beyond embedding, and it is the only independent check available that the baseline is the
-same object.
+0.049.
+
+Treat this as a **soft diagnostic, not a gate.** The provenance review established that Yeo &
+Bepler's reported Neff values are copied from Sgarbossa's Appendix 1 Table 5 and describe the full
+80,714-row family, while their profile was fitted on an underdetermined 12,000-row subsample.
+Landing near 2.374 is encouraging; missing it is not a failure signal. Report the number and move
+on either way.
 
 ## 5. Stage 2 — GPU, in Colab
 
-Score the profile-generated sequences under Sgarbossa's protocol.
+Four arms, 100 queries total:
+
+| arm | n | purpose |
+| --- | --- | --- |
+| profile (site-independent) | 40 | the measurement |
+| natural | 20 | protocol check against published 88.0 |
+| MSA Transformer, rescored | 20 | protocol check against published 91.0 |
+| bmDCA low-T, rescored | 20 | protocol check against published 73.6 |
+
+**Why the last two.** Sgarbossa released no scoring code, so their AlphaFold implementation,
+settings and per-sequence aggregation are unknown and probably unrecoverable. Rather than guess and
+hope, re-score a sample of *their own published sequences* with *your* settings. If the three
+control arms reproduce 88.0, 91.0 and 73.6 within their standard errors (±1.7, ±1.8 and ±0.6 at
+n=20), the protocol is validated empirically and the profile number is comparable — regardless of
+what they actually ran. If they don't reproduce, you have learned that before spending the full
+budget, and you tune settings until they do.
+
+**This depends on their generated sequences being obtainable.** If they are not, drop the two
+rescoring arms, say so plainly, and note that comparability then rests on the natural control
+alone, which is weaker.
+
+Invocation shape, with the flags settled from `colabfold_batch --help`:
+
+```
+colabfold_batch <dir-of-a3m-files> <outdir> \
+    --data /content/drive/MyDrive/colabfold_weights \
+    --skip-output msa,plots,pae_json \
+    [--num-models N --num-recycle R ...]
+```
+
+`--data` points at a Drive folder so the ~GB of weights download once and persist across sessions.
+`--skip-output` suppresses the bulky per-prediction files; outputs must never be committed anyway.
+
+Defaults that already match what we want, so do not override them without reason: `--templates`
+off, `--num-relax 0`, `--amber` off, `--model-type auto` (gives `alphafold2_ptm` for monomers),
+`--rank auto` (gives pLDDT). Note `--overwrite-existing-results` is documented with text that
+contradicts its name; test it on two queries before relying on it.
 
 **Decisions required, all to be resolved from their paper and code, and asked about if unclear:**
-- how the natural family MSA is supplied to AlphaFold (format, depth, any subsampling)
+- the depth of the context alignment and any subsampling (the A3M mechanism itself is settled
+  in §4.6; what is not settled is how many sequences go into it)
 - number of models, recycles, whether templates are enabled, random seeds
 - how mean pLDDT is computed per sequence and how summarised across sequences (they report medians)
 - the reference structure used for RMSD, and how RMSD is computed
@@ -142,23 +241,20 @@ Score the profile-generated sequences under Sgarbossa's protocol.
 Score the same way they did and report the same summary statistic they did, so the number is
 directly comparable to their table. Also report the mean as a secondary diagnostic.
 
-**Run a positive control in the same batch:** a set of natural PF02518 sequences held out of the
-profile-fitting pool, scored identically. If the naturals do not score in the expected range, the
-protocol has not been reproduced and the profile number means nothing. Report the control first.
+**Report the three control arms first.** If they do not reproduce the published values, the
+protocol has not been matched and the profile number means nothing. Say so rather than reporting
+the profile number anyway.
 
 ## 6. What to report
 
-A single table placing the profile baseline next to the published numbers:
+| arm | published | this work | n |
+| --- | --- | --- | --- |
+| Natural | 88.0 (6.0) | ? | 20 |
+| MSA Transformer | 91.0 (6.3) | ? | 20 |
+| bmDCA low-T | 73.6 (2.3) | ? | 20 |
+| **profile (site-independent)** | — | **?** | 40 |
 
-| arm | median pLDDT | source |
-| --- | --- | --- |
-| MSA Transformer | 91.0 | Sgarbossa, Appendix 1 Table 2 |
-| bmDCA (low T) | 73.6 | Sgarbossa, Appendix 1 Table 2 |
-| natural held-out | ? | this work, positive control |
-| **profile (site-independent)** | **?** | this work |
-
-Plus the Stage 1 assertions, the Seq-FID validation if run, and the RMSD analogue if the reference
-structure question is resolved.
+Plus the Stage 1 assertions and the Seq-FID diagnostic. No RMSD — see §2.
 
 State plainly that the published values are quoted from the paper and were not regenerated, so the
 comparison is between your measurement and their reported summary, not between two measurements
