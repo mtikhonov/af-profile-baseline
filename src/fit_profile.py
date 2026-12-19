@@ -79,7 +79,7 @@ def main():
     save("context", ids, x)
     save("queries_natural", names, x[idx])
     save("queries_profile", [f"profile_{k+1:02d}" for k in range(n)], samples)
-    build()
+    build(record_reference=True)
     diagnostics(x, samples, x[idx], p)
 
 

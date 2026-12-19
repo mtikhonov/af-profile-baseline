@@ -15,7 +15,7 @@ def read_pairs(raw, count):
     return list(zip(lines[::2], lines[1::2]))
 
 
-def build():
+def build(*, record_reference=False):
     art = ROOT / "artifacts"
     out = ROOT / "a3m"
     out.mkdir(exist_ok=True)
@@ -60,11 +60,13 @@ def build():
         print(f"PASS {arm}: {count} queries, {count*len(context):,} context rows verified")
     if {p.name for p in out.glob("*.a3m")} != {s.split()[1] for s in checksums}:
         raise ValueError("Unexpected A3M files")
-    manifest = ROOT / "results/a3m.sha256"
-    with manifest.open("wb") as stream:
-        stream.write("".join(checksums).encode())
-    if manifest.read_text().splitlines(keepends=True) != checksums:
-        raise ValueError("Checksum manifest read-back failed")
+    if record_reference:
+        manifest = ROOT / "results/a3m.sha256"
+        with manifest.open("wb") as stream:
+            stream.write("".join(checksums).encode())
+        if manifest.read_text().splitlines(keepends=True) != checksums:
+            raise ValueError("Checksum manifest read-back failed")
+    return checksums
 
 
 if __name__ == "__main__":
