@@ -81,3 +81,49 @@ Comparing by accession, **all 14 of 14** length and Neff pairs in Table 4 match 
 **Open questions.** Did they copy the full-family statistics or recompute them? Was the parent matrix exactly the same archive revision? What was the actual PF02518 training count, and which rows and seeds defined the split? Were weights computed before or after holdout and capping, and how were they used for sampling or fitting? What identity and gap conventions were used? [Appendix B, p. 8](https://www.openprotein.ai/papers/vcontext-preprint.pdf#page=8) says internal reweighting was disabled for the bmDCA refit, which does not resolve how the shared pool was drawn.
 
 The published medians provide comparison targets. A claim of exact protocol reproduction would require the missing AlphaFold input preparation, run configuration and structural scoring details.
+
+## Availability of the original PF02518 generated sequences
+
+**Drop both rescoring arms under §5 of the updated brief.** The public sources checked below yield no authenticated rows from either requested 2023 generator pool. This leaves 40 profile queries and 20 natural queries, 60 total. The natural median of 88.0 is the only remaining protocol check. Agreement there cannot establish that the same settings reproduce 91.0 and 73.6 on generated sequences.
+
+| Question about the eLife experiment | Publicly obtainable? |
+| --- | --- |
+| 20 MSA Transformer rows | **No.** No released PF02518 iterative-masking output found. |
+| 20 bmDCA rows at λ = 0.001, T = 0.33 | **No.** No low-temperature sequence file found. |
+| Original fourth arm at λ = 0.01, T = 1 | **No verified release.** An earlier parameter-matched equilibrium dataset is available. Reuse is unconfirmed. |
+| Identities of the 200 rows actually scored per arm, including natural | **No public record found.** Figure 1 and Methods specify random sampling. No query list, row indices or reproducible selection seed surfaced. |
+
+These conclusions concern access to the authors' original pools. Even a fresh sample of 20 from either original pool would suffice for §5 without knowing the exact 200. The missing pools independently rule out that option. Private copies may exist.
+
+### 1. Zenodo publication archive
+
+[Record 7684052](https://doi.org/10.5281/zenodo.7684052) lists one file, `Bitbol-Lab/Iterative_masking-v1.0.zip` (37,307 bytes). I verified MD5 `0334894855db1c7fd0168a763a560424` and inspected all 23 files inside revision `d0ed065`. The main files are `Iterative_masking/core.py` (35,019 bytes), `00_core.ipynb` (48,348), `index.ipynb` (2,289) and `README.md` (1,259), with documentation and packaging files. The notebooks contain no PF02518 results. **MSA Transformer generation code only, zero released PF02518 sequences from any arm.**
+
+### 2. eLife supplementary material and data availability
+
+The live [figures page](https://elifesciences.org/articles/79854/figures) returned an access challenge. I checked the [publisher's v2 article XML](https://github.com/elifesciences/elife-article-xml/blob/master/articles/elife-79854-v2.xml), [PMC article and Data availability](https://pmc.ncbi.nlm.nih.gov/articles/PMC10038667/) and [PMC file inventory](https://pmc-oa-opendata.s3.amazonaws.com/?list-type=2&prefix=PMC10038667.1/). Sizes below refer to PMC copies.
+
+- The only separate supplementary document is the reporting checklist, `elife-79854-mdarchecklist1.pdf` (191,561 bytes, publisher name `elife-79854-mdarchecklist1-v2.pdf`).
+- Seven main figures and 14 figure supplements are images. The structural comparisons appear in `elife-79854-fig1.jpg` (187,280 bytes) and `elife-79854-fig1-figsupp1.jpg` (150,486 bytes). Figure 1 covers natural and all three synthetic arms. Appendix 1, Table 2 omits default-temperature bmDCA. The article PDF is `PMC10038667.1.pdf` (5,920,735 bytes).
+- The statement points to Zenodo for generation code, Pfam and Figliuzzi for input alignments, and Ranganathan lab for bmDCA software. **Zero released PF02518 generated rows.** No sequence file or source-data table links plotted scores to individual queries.
+
+### 3. GitHub and sibling repositories
+
+I searched the default-branch file inventories of all 27 public [Bitbol-Lab repositories](https://github.com/orgs/Bitbol-Lab/repositories) for PF02518, HATPase, paper identifiers and relevant output names. File sizes are in bytes. No full alignment was downloaded.
+
+**[Iterative_masking](https://github.com/Bitbol-Lab/Iterative_masking/tree/5176a7a179df0867c788233a23fed308a549a191)** has one public branch, `master`. Its only FASTA is `examples/PF00072.fasta` (10,436,756), a different family. The [v1.0 release](https://github.com/Bitbol-Lab/Iterative_masking/releases/tag/v1.0) has no separately attached assets. [Issue 1](https://github.com/Bitbol-Lab/Iterative_masking/issues/1) concerns input alignments. **Zero PF02518 sequences from any arm.**
+
+**[Phylogeny-MSA-Transformer](https://github.com/Bitbol-Lab/Phylogeny-MSA-Transformer/tree/b3d911148335bf19f8647d9726c28106f32cb2a5/data)** contains genuine PF02518 alignments for [Lupo et al. (2022), Methods, Eq. 9 and both Potts sampling sections](https://pmc.ncbi.nlm.nih.gov/articles/PMC9588007/). Counts below use the published full depth and same-depth sampling design, corroborated by file sizes and short FASTA header ranges, without recounting entire files.
+
+| Path under `data/` | Bytes | Format and interpretation |
+| --- | ---: | --- |
+| `Pfam_full/msa/PF02518.fasta` | 10,158,854 | Aligned FASTA, 80,714 natural rows |
+| `Synthetic_data/equilibrium/msa/PF02518.fasta` | 9,847,108 | Aligned FASTA, 80,714 independent Potts samples, λ = 0.01 and unit temperature |
+| `Synthetic_data/tree/msa/PF02518.fasta` | 9,835,998 | Aligned FASTA, 80,714 tree-related Potts samples, outside the eLife arms |
+| `Synthetic_data/MSA_Transformer_subsample_labels/PF02518.txt` | 267,996 | Text labels for contact inference, zero sequences |
+
+Lupo's acceptance probability in Eq. 9 uses the unscaled energy difference, equivalent to T = 1. Sgarbossa's *Sampling sequences from Potts models* credits the earlier sampling method and implementation. It does not establish reuse of those particular draws. **The equilibrium FASTA is a candidate for the fourth arm only.** The [contact notebook, line 268](https://github.com/Bitbol-Lab/Phylogeny-MSA-Transformer/blob/b3d911148335bf19f8647d9726c28106f32cb2a5/Contact_prediction_phylogeny.ipynb#L268) explains that labels 0–9 select ten subalignments for contact prediction. They neither encode Transformer-generated sequences nor identify AlphaFold queries.
+
+Two other leads yielded zero qualifying rows. [Fine-tuning-MSA-Transformer, README line 36](https://github.com/Bitbol-Lab/Fine-tuning-MSA-Transformer/blob/main/README.md#L36) links to tree-generated sequences for a different experiment. [Phylogeny-contact-inference](https://github.com/Bitbol-Lab/Phylogeny-contact-inference/tree/main/21states/data_example) contains NumPy score matrices such as `bmDCA_scores/PF02518_bmDCA_scores_apc.npy` (98,696 bytes), with no sequence records in those matrices.
+
+**Open questions for the authors.** Are the original generated alignments or scored query files available privately? Was the 2022 equilibrium file reused unchanged? Were the sampled row IDs or seeds retained?
