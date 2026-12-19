@@ -1,4 +1,5 @@
 data/
+a3m/
 out_*/
 *.pdb
 *.cif
